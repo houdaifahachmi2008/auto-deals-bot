@@ -4,6 +4,10 @@ on:
   schedule:
     - cron: "*/30 * * * *"   # reserve: start de bot opnieuw als hij ooit stopt
   workflow_dispatch:
+    inputs:
+      minuten:
+        description: "Hoe lang deze run draait (minuten)"
+        default: "345"
 
 permissions:
   contents: write
@@ -41,6 +45,8 @@ jobs:
           MAX_PRIJS: ${{ vars.MAX_PRIJS }}
           MIN_BOUWJAAR: ${{ vars.MIN_BOUWJAAR }}
           MAX_KM: ${{ vars.MAX_KM }}
+          RUN_MINUTEN: ${{ inputs.minuten || '345' }}
+          PYTHONUNBUFFERED: "1"
         run: mkdir -p state && python -m dealbot
 
       - name: Geheugen bewaren
@@ -60,7 +66,7 @@ jobs:
           fi
 
       - name: Meteen volgende run starten
-        if: always()
+        if: always() && (inputs.minuten == '' || inputs.minuten == '345')
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run bot.yml --ref ${{ github.ref_name }}
