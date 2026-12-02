@@ -1,0 +1,66 @@
+name: auto-dealbot
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"   # reserve: start de bot opnieuw als hij ooit stopt
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: dealbot
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+
+      - name: Geheugen van vorige run laden
+        uses: actions/cache/restore@v4
+        with:
+          path: state
+          key: dealbot-state-${{ github.run_id }}
+          restore-keys: dealbot-state-
+
+      - name: Bot draaien (±5u45)
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          MIN_WINST: ${{ vars.MIN_WINST }}
+          KOSTEN: ${{ vars.KOSTEN }}
+          MAX_PRIJS: ${{ vars.MAX_PRIJS }}
+          MIN_BOUWJAAR: ${{ vars.MIN_BOUWJAAR }}
+          MAX_KM: ${{ vars.MAX_KM }}
+        run: mkdir -p state && python -m dealbot
+
+      - name: Geheugen bewaren
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: state
+          key: dealbot-state-${{ github.run_id }}
+
+      - name: Repo actief houden (anders zet GitHub geplande taken na 60 dagen uit)
+        if: always()
+        run: |
+          last=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - last )) -gt $(( 30 * 86400 )) ]; then
+            git config user.name "dealbot"; git config user.email "dealbot@users.noreply.github.com"
+            date -u > .keepalive && git add .keepalive && git commit -m "keepalive" && git push
+          fi
+
+      - name: Meteen volgende run starten
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run bot.yml --ref ${{ github.ref_name }}
