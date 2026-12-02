@@ -58,8 +58,8 @@ def process(db, src, car, cfg, stats):
         print(f"  afgekeurd na details: {car.title} ({reason})")
         return
     print(f"  DEAL {car.site} {car.title} {car.price} winst {int(val['profit'])}")
-    notify.send(notify.deal_message(car, val, cfg))
-    db.mark_sent(car.site, car.id)
+    if notify.send(notify.deal_message(car, val, cfg)):
+        db.mark_sent(car.site, car.id)
     stats["deals"] += 1
 
 
@@ -84,9 +84,8 @@ def daily(db, stats, errors):
 def main():
     cfg = Config()
     db = DB(os.environ.get("DB_PATH", "state/bot.db"))
-    if not db.meta_get("welcomed"):
-        notify.send("🤖 Auto-dealbot staat aan! Ik scan 2dehands.be/2ememain.be en AutoScout24 elke paar "
-                    f"minuten en stuur je een bericht bij ≥ €{cfg.min_profit} geschatte winst.", preview=False)
+    if not db.meta_get("welcomed") and notify.send("🤖 Auto-dealbot staat aan! Ik scan 2dehands.be/2ememain.be en AutoScout24 elke paar "
+                    f"minuten en stuur je een bericht bij ≥ €{cfg.min_profit} geschatte winst.", preview=False):
         db.meta_set("welcomed", True)
     end = time.time() + cfg.run_minutes * 60
     errors = {}
