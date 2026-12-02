@@ -75,7 +75,7 @@ def comparables(db, car):
     lo = max(0, int(car.km * 0.65) - 15000) // 5000 * 5000
     hi = (int(car.km * 1.35) + 15000) // 5000 * 5000
     fuel = FUEL_PARAM.get(car.fuel, "")
-    ck = f"as24_comps_{mk}_{md}_{car.year}_{lo}_{hi}_{fuel}"
+    ck = f"as24v2_comps_{mk}_{md}_{car.year}_{lo}_{hi}_{fuel}"
     cached = db.cache_get(ck, 12 * 3600)
     if cached is None:
         cached = []
@@ -89,7 +89,7 @@ def comparables(db, car):
                 c = _parse(x)
                 if c and c.price > 300:
                     cached.append(dict(site=SITE, id=c.id, year=c.year, km=c.km, fuel=c.fuel,
-                                       gearbox=c.gearbox, price=c.price))
+                                       gearbox=c.gearbox, price=c.price, url=c.url, title=c.title))
             if (pp.get("numberOfPages") or 1) <= page:
                 break
         db.cache_put(ck, cached)

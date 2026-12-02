@@ -7,7 +7,7 @@ TOKEN = os.environ.get("TELEGRAM_TOKEN", "")
 CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "")
 
 
-def send(text, preview=True):
+def send(text, preview=True, preview_url=None):
     if not (TOKEN and CHAT_ID):
         print("[telegram niet ingesteld]\n" + text)
         return False
@@ -15,11 +15,23 @@ def send(text, preview=True):
         try:
             requests.post(f"https://api.telegram.org/bot{TOKEN}/sendMessage", timeout=20, json={
                 "chat_id": chat.strip(), "text": text, "parse_mode": "HTML",
-                "link_preview_options": {"is_disabled": not preview, "prefer_large_media": True},
+                "link_preview_options": {"is_disabled": not preview, "prefer_large_media": True,
+                                         **({"url": preview_url} if preview_url else {})},
             })
         except requests.RequestException as e:
             print("telegram fout:", e)
     return True
+
+
+def updates(offset):
+    if not TOKEN:
+        return []
+    try:
+        r = requests.get(f"https://api.telegram.org/bot{TOKEN}/getUpdates",
+                         params={"offset": offset, "timeout": 0}, timeout=20)
+        return r.json().get("result", [])
+    except (requests.RequestException, ValueError):
+        return []
 
 
 def eur(v):
@@ -45,5 +57,11 @@ def deal_message(car, val, cfg):
         lines.append(f"🏷️ AutoScout24-label: {e(car.extra['price_label'])}")
     for w in val.get("warnings", []):
         lines.append(f"⚠️ {e(w)}")
-    lines += ["", f"🔗 <a href=\"{e(car.url)}\">Bekijk op {e(car.site)}</a>"]
+    if val.get("examples"):
+        lines += ["", "📈 <b>Vergelijkbare auto's die duurder te koop staan:</b>"]
+        for c in val["examples"]:
+            ckm = f"{c['km']:,}".replace(",", ".") + " km" if c.get("km") is not None else "? km"
+            lines.append(f"• <a href=\"{e(c['url'])}\">{e((c.get('title') or '')[:45])}</a>\n"
+                         f"   {c.get('year') or '?'} · {ckm} · <b>{eur(c['price'])}</b> (+{eur(c['price'] - car.price)})")
+    lines += ["", f"🔗 <a href=\"{e(car.url)}\">Bekijk deze deal op {e(car.site)}</a>"]
     return "\n".join(lines)

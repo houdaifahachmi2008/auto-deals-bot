@@ -10,17 +10,27 @@ def _pct(sorted_vals, q):
 
 
 def pick(car, comps):
-    seen, out = set(), []
+    seen, out = {}, []
     for c in comps:
         k = (c["site"], c["id"])
-        if k in seen or c["id"] == car.id:
+        if k in seen:
+            if c.get("url") and not seen[k].get("url"):
+                seen[k].update(c)
             continue
-        if car.fuel and c.get("fuel") and c["fuel"] != car.fuel:
+        if c["id"] == car.id or (car.fuel and c.get("fuel") and c["fuel"] != car.fuel):
             continue
-        seen.add(k)
+        c = dict(c)
+        seen[k] = c
         out.append(c)
     same_gear = [c for c in out if not car.gearbox or not c.get("gearbox") or c["gearbox"] == car.gearbox]
     return same_gear if len(same_gear) >= 6 else out
+
+
+def examples(car, comps, med, n=3):
+    """Vergelijkbare advertenties (met link) die duurder te koop staan, dicht bij de marktwaarde."""
+    pricier = [c for c in comps if c.get("url") and c["price"] >= car.price + 500]
+    pricier.sort(key=lambda c: abs(c["price"] - med))
+    return sorted(pricier[:n], key=lambda c: c["price"])
 
 
 def value(car, comps, cfg):
@@ -29,14 +39,16 @@ def value(car, comps, cfg):
     if len(prices) < cfg.min_comps:
         return None
     med = statistics.median(prices)
-    prices = [p for p in prices if 0.45 * med <= p <= 2.2 * med]  # rare uitschieters weg
+    lo, hi = 0.45 * med, 2.2 * med
+    prices = [p for p in prices if lo <= p <= hi]  # rare uitschieters weg
     if len(prices) < cfg.min_comps:
         return None
     med = statistics.median(prices)
     # Voorzichtig rekenen: 40e percentiel i.p.v. mediaan, en verkopen iets onder die prijs.
     resale = _pct(prices, 0.4) * cfg.resale_factor
     val = dict(n=len(prices), median=med, p25=_pct(prices, 0.25), p75=_pct(prices, 0.75),
-               profit=resale - car.price - cfg.costs, ratio=car.price / med, warnings=[])
+               profit=resale - car.price - cfg.costs, ratio=car.price / med, warnings=[],
+               examples=examples(car, [c for c in comps if lo <= c["price"] <= hi], med))
     if val["ratio"] < 0.55:
         val["warnings"].append("Prijs is opvallend laag: check goed op oplichting of verborgen schade.")
     if car.price_note:

@@ -28,3 +28,11 @@ GitHub → **Settings → Secrets and variables → Actions → Variables → Ne
 ## Draait gratis 24/7
 De bot draait via GitHub Actions in deze (publieke) repo, en dat is gratis. Elke run duurt ±5u45 en start daarna meteen de volgende. Om 21u krijg je een dagrapport, zodat je weet dat hij nog draait.
 Stoppen: **Actions → auto-dealbot → ··· → Disable workflow**.
+
+## Instellen via Telegram
+Stuur naar je bot:
+- `/budget 5000` – maximumprijs van de auto
+- `/winst 1000` – minimum geschatte winst
+- `/instellingen` – huidige instellingen tonen
+
+Elke melding toont ook de marktwaarde en 3 vergelijkbare auto's die duurder te koop staan (met link).

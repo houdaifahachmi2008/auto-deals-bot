@@ -103,7 +103,7 @@ def comparables(db, car):
     if not (brand_id and mid and car.year and car.km is not None):
         return []
     lo, hi = _km_band(car.km)
-    ck = f"2dh_comps_{mid}_{car.year}_{lo}_{hi}"
+    ck = f"2dhv2_comps_{mid}_{car.year}_{lo}_{hi}"
     cached = db.cache_get(ck, 12 * 3600)
     if cached is None:
         cached = []
@@ -115,7 +115,7 @@ def comparables(db, car):
                 c = _parse(l)
                 if c and c.price > 300 and c.model == car.model:
                     cached.append(dict(site=SITE, id=c.id, year=c.year, km=c.km, fuel=c.fuel,
-                                       gearbox=c.gearbox, price=c.price))
+                                       gearbox=c.gearbox, price=c.price, url=c.url, title=c.title))
             if len(d.get("listings", [])) < 30:
                 break
         db.cache_put(ck, cached)

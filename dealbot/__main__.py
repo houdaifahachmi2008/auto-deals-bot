@@ -58,7 +58,7 @@ def process(db, src, car, cfg, stats):
         print(f"  afgekeurd na details: {car.title} ({reason})")
         return
     print(f"  DEAL {car.site} {car.title} {car.price} winst {int(val['profit'])}")
-    if notify.send(notify.deal_message(car, val, cfg)):
+    if notify.send(notify.deal_message(car, val, cfg), preview_url=car.url):
         db.mark_sent(car.site, car.id)
     stats["deals"] += 1
 
@@ -81,9 +81,59 @@ def daily(db, stats, errors):
     db.meta_set("day", day)
 
 
+HELP = ("Commando's:\n/budget 5000 – maximumprijs van de auto\n/winst 1000 – minimum winst\n"
+        "/instellingen – huidige instellingen")
+
+
+def settings_text(cfg):
+    return (f"⚙️ Budget (max prijs): {notify.eur(cfg.max_price)}\n"
+            f"💰 Minimum winst: {notify.eur(cfg.min_profit)}\n"
+            f"🔧 Kosten ingerekend: {notify.eur(cfg.costs)}")
+
+
+def apply_settings(db, cfg):
+    s = db.meta_get("settings", {})
+    cfg.max_price = s.get("max_price", cfg.max_price)
+    cfg.min_profit = s.get("min_profit", cfg.min_profit)
+
+
+def commands(db, cfg):
+    """Telegram-commando's van de eigenaar verwerken (bv. /budget 5000)."""
+    allowed = {c.strip() for c in notify.CHAT_ID.split(",") if c.strip()}
+    offset = db.meta_get("tg_offset", 0)
+    for u in notify.updates(offset):
+        db.meta_set("tg_offset", u["update_id"] + 1)
+        msg = u.get("message") or {}
+        if str((msg.get("chat") or {}).get("id")) not in allowed:
+            continue
+        parts = (msg.get("text") or "").strip().lower().split()
+        if not parts:
+            continue
+        cmd = parts[0].lstrip("/").split("@")[0]
+        num = int("".join(ch for ch in parts[1] if ch.isdigit()) or 0) if len(parts) > 1 else 0
+        s = db.meta_get("settings", {})
+        if cmd in ("budget", "max", "maxprijs") and num >= cfg.min_price:
+            s["max_price"] = num
+            reply = f"✅ Budget aangepast: ik zoek nu auto's tot {notify.eur(num)}."
+        elif cmd in ("budget", "max", "maxprijs"):
+            reply = f"Geef een bedrag vanaf {notify.eur(cfg.min_price)}, bv. /budget 5000"
+        elif cmd in ("winst", "minwinst") and num > 0:
+            s["min_profit"] = num
+            reply = f"✅ Minimum winst aangepast naar {notify.eur(num)}."
+        elif cmd in ("instellingen", "status", "settings"):
+            reply = None
+        else:
+            reply = HELP
+        db.meta_set("settings", s)
+        apply_settings(db, cfg)
+        notify.send(reply or settings_text(cfg), preview=False)
+    db.commit()
+
+
 def main():
     cfg = Config()
     db = DB(os.environ.get("DB_PATH", "state/bot.db"))
+    apply_settings(db, cfg)
     if not db.meta_get("welcomed") and notify.send("🤖 Auto-dealbot staat aan! Ik scan 2dehands.be/2ememain.be en AutoScout24 elke paar "
                     f"minuten en stuur je een bericht bij ≥ €{cfg.min_profit} geschatte winst.", preview=False):
         db.meta_set("welcomed", True)
@@ -92,6 +142,10 @@ def main():
     while True:
         start = time.time()
         stats = {"scanned": 0, "evaluated": 0, "deals": 0}
+        try:
+            commands(db, cfg)
+        except Exception:
+            traceback.print_exc()
         for src in SOURCES:
             try:
                 cars = src.new_listings(db)
