@@ -97,8 +97,15 @@ def apply_settings(db, cfg):
     cfg.min_profit = s.get("min_profit", cfg.min_profit)
 
 
-def commands(db, cfg):
+_last_cmd = 0
+
+
+def commands(db, cfg, every=30):
     """Telegram-commando's van de eigenaar verwerken (bv. /budget 5000)."""
+    global _last_cmd
+    if time.time() - _last_cmd < every:
+        return
+    _last_cmd = time.time()
     allowed = {c.strip() for c in notify.CHAT_ID.split(",") if c.strip()}
     offset = db.meta_get("tg_offset", 0)
     for u in notify.updates(offset):
@@ -154,6 +161,10 @@ def main():
                 for i, car in enumerate(cars):
                     if i % 20 == 0:
                         db.commit()
+                    try:
+                        commands(db, cfg)
+                    except Exception:
+                        traceback.print_exc()
                     try:
                         process(db, src, car, cfg, stats)
                     except Exception:
