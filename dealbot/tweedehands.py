@@ -50,6 +50,8 @@ def _search(params):
     if not r:
         raise RuntimeError("2dehands zoekopdracht mislukt")
     d = r.json()
+    if "listings" not in d:
+        raise RuntimeError("2dehands gaf onverwacht antwoord")
     for c in d.get("searchCategoryOptions", []):
         if c.get("parentId") == 91:
             _brands[c["id"]] = (c["key"], c["name"])

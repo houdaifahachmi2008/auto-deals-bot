@@ -95,6 +95,7 @@ def main():
         for src in SOURCES:
             try:
                 cars = src.new_listings(db)
+                print(f"{src.SITE}: {len(cars)} nieuwe advertenties", flush=True)
                 stats["scanned"] += len(cars)
                 for i, car in enumerate(cars):
                     if i % 20 == 0:
