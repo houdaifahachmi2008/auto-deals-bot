@@ -34,5 +34,8 @@ Stuur naar je bot:
 - `/budget 5000` – maximumprijs van de auto
 - `/winst 1000` – minimum geschatte winst
 - `/instellingen` – huidige instellingen tonen
+- `/leden` – wie de meldingen krijgt
+
+Andere mensen kunnen bij de bot op Start drukken: jij krijgt dan een aanvraag en keurt die goed met één tik (`/toevoegen_...`). Uitschrijven kan met `/stop`.
 
 Elke melding toont ook de marktwaarde en 3 vergelijkbare auto's die duurder te koop staan (met link).

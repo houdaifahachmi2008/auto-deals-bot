@@ -5,16 +5,19 @@ import requests
 
 TOKEN = os.environ.get("TELEGRAM_TOKEN", "")
 CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "")
+OWNERS = [c.strip() for c in CHAT_ID.split(",") if c.strip()]
+members = []  # extra ontvangers die de eigenaar heeft goedgekeurd
 
 
-def send(text, preview=True, preview_url=None):
-    if not (TOKEN and CHAT_ID):
+def send(text, preview=True, preview_url=None, to=None):
+    """Stuurt naar `to`, of anders naar de eigenaar(s) en alle goedgekeurde leden."""
+    if not (TOKEN and OWNERS):
         print("[telegram niet ingesteld]\n" + text)
         return False
-    for chat in CHAT_ID.split(","):
+    for chat in to or OWNERS + [m for m in members if m not in OWNERS]:
         try:
             requests.post(f"https://api.telegram.org/bot{TOKEN}/sendMessage", timeout=20, json={
-                "chat_id": chat.strip(), "text": text, "parse_mode": "HTML",
+                "chat_id": chat, "text": text, "parse_mode": "HTML",
                 "link_preview_options": {"is_disabled": not preview, "prefer_large_media": True,
                                          **({"url": preview_url} if preview_url else {})},
             })

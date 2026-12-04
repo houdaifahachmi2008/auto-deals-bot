@@ -1,3 +1,4 @@
+import html
 import os
 import time
 import traceback
@@ -82,7 +83,7 @@ def daily(db, stats, errors):
 
 
 HELP = ("Commando's:\n/budget 5000 – maximumprijs van de auto\n/winst 1000 – minimum winst\n"
-        "/instellingen – huidige instellingen")
+        "/instellingen – huidige instellingen\n/leden – wie krijgt de meldingen")
 
 
 def settings_text(cfg):
@@ -100,40 +101,99 @@ def apply_settings(db, cfg):
 _last_cmd = 0
 
 
+def _name(msg):
+    f = msg.get("from") or msg.get("chat") or {}
+    n = " ".join(x for x in (f.get("first_name"), f.get("last_name")) if x) or "Onbekend"
+    return n + (f" (@{f['username']})" if f.get("username") else "")
+
+
+def load_members(db):
+    notify.members = list(db.meta_get("members", {}))
+
+
+def member_command(db, cid, cmd, msg):
+    members, pending = db.meta_get("members", {}), db.meta_get("pending", {})
+    if cid in members:
+        if cmd == "stop":
+            members.pop(cid)
+            notify.send("Je ontvangt geen meldingen meer. Stuur /start om opnieuw aan te vragen.", to=[cid])
+        else:
+            notify.send("✅ Je bent ingeschreven en krijgt de deals automatisch. Stuur /stop om uit te schrijven.", to=[cid])
+    else:
+        if cid not in pending:
+            pending[cid] = _name(msg)
+            for o in notify.OWNERS:
+                notify.send(f"👤 {html.escape(pending[cid])} wil de deal-meldingen ontvangen.\n"
+                            f"Tik op /toevoegen_{cid} om goed te keuren.", to=[o])
+        notify.send("📨 Je aanvraag is naar de eigenaar gestuurd. Je krijgt een bericht zodra je bent goedgekeurd.", to=[cid])
+    db.meta_set("members", members)
+    db.meta_set("pending", pending)
+    load_members(db)
+
+
+def owner_command(db, cfg, cid, cmd, arg):
+    members, pending = db.meta_get("members", {}), db.meta_get("pending", {})
+    num = int("".join(ch for ch in arg if ch.isdigit()) or 0)
+    s = db.meta_get("settings", {})
+    reply = None
+    if cmd in ("budget", "max", "maxprijs") and num >= cfg.min_price:
+        s["max_price"] = num
+        reply = f"✅ Budget aangepast: ik zoek nu auto's tot {notify.eur(num)}."
+    elif cmd in ("budget", "max", "maxprijs"):
+        reply = f"Geef een bedrag vanaf {notify.eur(cfg.min_price)}, bv. /budget 5000"
+    elif cmd in ("winst", "minwinst") and num > 0:
+        s["min_profit"] = num
+        reply = f"✅ Minimum winst aangepast naar {notify.eur(num)}."
+    elif cmd in ("instellingen", "status", "settings"):
+        reply = settings_text(cfg) if not (members or pending) else None
+    elif cmd == "toevoegen" and arg in pending:
+        members[arg] = pending.pop(arg)
+        reply = f"✅ {html.escape(members[arg])} krijgt nu ook de meldingen."
+        notify.send("✅ Je bent goedgekeurd! Je krijgt vanaf nu de auto-deals. Stuur /stop om uit te schrijven.", to=[arg])
+    elif cmd == "verwijderen" and arg in members:
+        reply = f"🗑️ {html.escape(members.pop(arg))} krijgt geen meldingen meer."
+        notify.send("Je ontvangt geen meldingen meer van deze bot.", to=[arg])
+    elif cmd in ("toevoegen", "verwijderen"):
+        reply = "Die persoon staat niet in de lijst. Stuur /leden voor het overzicht."
+    elif cmd != "leden":
+        reply = HELP
+    if reply is None:
+        lines = [settings_text(cfg), "", "👥 Leden:"] if cmd != "leden" else ["👥 Leden:"]
+        lines += [f"• {html.escape(n)} – /verwijderen_{i}" for i, n in members.items()] or ["(nog niemand)"]
+        lines += [f"⏳ {html.escape(n)} wacht – /toevoegen_{i}" for i, n in pending.items()]
+        reply = "\n".join(lines)
+    db.meta_set("settings", s)
+    db.meta_set("members", members)
+    db.meta_set("pending", pending)
+    apply_settings(db, cfg)
+    load_members(db)
+    notify.send(reply, preview=False, to=[cid])
+
+
 def commands(db, cfg, every=30):
-    """Telegram-commando's van de eigenaar verwerken (bv. /budget 5000)."""
+    """Telegram-berichten verwerken: instellingen van de eigenaar en aanvragen van anderen."""
     global _last_cmd
     if time.time() - _last_cmd < every:
         return
     _last_cmd = time.time()
-    allowed = {c.strip() for c in notify.CHAT_ID.split(",") if c.strip()}
     offset = db.meta_get("tg_offset", 0)
     for u in notify.updates(offset):
         db.meta_set("tg_offset", u["update_id"] + 1)
         msg = u.get("message") or {}
-        if str((msg.get("chat") or {}).get("id")) not in allowed:
+        chat = msg.get("chat") or {}
+        cid = str(chat.get("id"))
+        parts = (msg.get("text") or "").strip().split(maxsplit=1)
+        if not parts or chat.get("type") not in (None, "private"):
             continue
-        parts = (msg.get("text") or "").strip().lower().split()
-        if not parts:
-            continue
-        cmd = parts[0].lstrip("/").split("@")[0]
-        num = int("".join(ch for ch in parts[1] if ch.isdigit()) or 0) if len(parts) > 1 else 0
-        s = db.meta_get("settings", {})
-        if cmd in ("budget", "max", "maxprijs") and num >= cfg.min_price:
-            s["max_price"] = num
-            reply = f"✅ Budget aangepast: ik zoek nu auto's tot {notify.eur(num)}."
-        elif cmd in ("budget", "max", "maxprijs"):
-            reply = f"Geef een bedrag vanaf {notify.eur(cfg.min_price)}, bv. /budget 5000"
-        elif cmd in ("winst", "minwinst") and num > 0:
-            s["min_profit"] = num
-            reply = f"✅ Minimum winst aangepast naar {notify.eur(num)}."
-        elif cmd in ("instellingen", "status", "settings"):
-            reply = None
-        else:
-            reply = HELP
-        db.meta_set("settings", s)
-        apply_settings(db, cfg)
-        notify.send(reply or settings_text(cfg), preview=False)
+        cmd, _, arg = parts[0].lstrip("/").split("@")[0].lower().partition("_")
+        arg = (arg or (parts[1] if len(parts) > 1 else "")).strip()
+        try:
+            if cid in notify.OWNERS:
+                owner_command(db, cfg, cid, cmd, arg)
+            else:
+                member_command(db, cid, cmd, msg)
+        except Exception:
+            traceback.print_exc()
     db.commit()
 
 
@@ -141,6 +201,7 @@ def main():
     cfg = Config()
     db = DB(os.environ.get("DB_PATH", "state/bot.db"))
     apply_settings(db, cfg)
+    load_members(db)
     if not db.meta_get("welcomed") and notify.send("🤖 Auto-dealbot staat aan! Ik scan 2dehands.be/2ememain.be en AutoScout24 elke paar "
                     f"minuten en stuur je een bericht bij ≥ €{cfg.min_profit} geschatte winst.", preview=False):
         db.meta_set("welcomed", True)
