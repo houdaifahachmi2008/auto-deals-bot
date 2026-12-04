@@ -240,7 +240,13 @@ def main():
               f"deals={stats['deals']} ({time.time() - start:.0f}s)", flush=True)
         if time.time() + cfg.interval > end:
             break
-        time.sleep(max(10, cfg.interval - (time.time() - start)))
+        wake = start + max(cfg.interval, time.time() - start + 10)
+        while time.time() < wake:  # tijdens het wachten blijven reageren op Telegram
+            time.sleep(min(10, max(0, wake - time.time())))
+            try:
+                commands(db, cfg, every=10)
+            except Exception:
+                traceback.print_exc()
     if datetime.now(TZ).day == 1:
         db.prune()
 
